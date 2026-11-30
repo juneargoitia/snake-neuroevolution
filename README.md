@@ -20,25 +20,22 @@ En lugar de utilizar algoritmos de aprendizaje supervisado o descenso por gradie
 ## Arquitectura Técnica
 
 ### 1. Entorno y Sensores (`src/game.py`)
-En cada fotograma, el agente percibe el entorno mediante un vector de 12 variables de entrada:
-* **3 sensores de peligro relativo:** Detección binaria de colisión (pared o propio cuerpo) justo delante, a la derecha y a la izquierda de la cabeza.
-* **4 sensores de orientación:** Codificación *one-hot* de la dirección actual de movimiento (`Izquierda`, `Derecha`, `Arriba`, `Abajo`).
-* **3 sensores de comida relativa:** Indica si la manzana se encuentra delante, a la derecha o a la izquierda respecto a la orientación actual de la serpiente.
-* **2 sensores de distancia continua:** Diferencia normalizada en los ejes $X$ e $Y$ hacia la manzana en el rango $[-1.0, 1.0]$.
+En cada fotograma, el agente percibe el entorno mediante un vector de **8 variables de entrada**, todas relativas a la orientación actual de la cabeza:
+- **3 sensores de distancia a obstáculos mediante rayos (`_ray`):** Calculan $1 / d$ (donde $d$ es el número de celdas hasta la pared o el propio cuerpo) en las direcciones recto, derecha e izquierda ($1.0$ si el obstáculo está pegado a la cabeza).
+- **2 distancias normalizadas a la comida:** Proyección frontal (`ahead / GRID_WIDTH`) y lateral (`side / GRID_WIDTH`) de la manzana respecto al eje de avance de la serpiente.
+- **3 indicadores de posición relativa de la comida:** Señales binarias (`0.0` / `1.0`) que indican si la manzana está delante (`ahead > 0`), a la derecha (`side > 0`) o a la izquierda (`side < 0`).
 
 La red devuelve 3 posibles acciones: `0` (seguir recto), `1` (girar 90° a la derecha) o `2` (girar 90° a la izquierda).
 
 ### 2. Red Neuronal (`src/neural_network.py`)
-* **Topología:** `12 -> 16 -> 3` (259 parámetros entrenables entre pesos y sesgos).
+* **Topología:** `8 -> 16 -> 3` (**195 parámetros** entrenables entre pesos y sesgos).
 * **Activación:** Función `ReLU` en la capa oculta y selección mediante `argmax` en la capa de salida.
 
 ### 3. Algoritmo Genético y Función Objetivo (`src/genetic_algorithm.py`)
 * **Población y Evolución:** 150 individuos por generación durante 100 generaciones, con selección elitista del 15%, cruce uniforme (50% de genes de cada progenitor) y mutación gaussiana ($p = 0.08$, $\sigma = 0.3$).
-* **Función de Fitness:** Diseñada para premiar exponencialmente la recolección de manzanas y las trayectorias directas, penalizando el alejamiento y los pasos innecesarios para evitar bucles:
+* **Función de Fitness:** Combina una recompensa cuadrática por manzanas recolectadas (`SCORE_W = 1000`) con *distance shaping* (`SHAPING_W = 20`, sumando $+1.0$ al acercarse a la manzana y $-1.5$ en caso contrario):
 
-$$
-\text{Fitness} = \max\left(0,\; (\text{manzanas}^2 \times 1000) + (\text{manzanas} \times 500) + \text{bonus acercamiento} - (\text{pasos} \times 0.2)\right)
-$$
+$$\text{Fitness} = (\text{manzanas}^2 \times 1000) + (\text{manzanas} \times 500) + (20 \times \text{shaping})$$
 
 * **Control anti-bucles:** Límite dinámico de pasos sin comer ($100 \times \text{longitud}$).
 
@@ -68,3 +65,19 @@ snake-neuroevolution/
 │   └── fitness_evolution.png 
 ├── requirements.txt          
 └── README.md                 
+```
+
+---
+
+## Ejecución
+
+```bash
+# Instalar dependencias
+pip install -r requirements.txt
+
+# Entrenar el modelo (genera models/best_brain.npy y results/fitness_evolution.png)
+python -m src.main train
+
+# Ver partidas en directo con el modelo entrenado
+python -m src.main watch
+```
